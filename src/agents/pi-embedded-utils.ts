@@ -220,8 +220,10 @@ export function extractAssistantText(msg: AssistantMessage): string {
   // Only apply keyword-based error rewrites when the assistant message is actually an error.
   // Otherwise normal prose that *mentions* errors (e.g. "context overflow") can get clobbered.
   const errorContext = msg.stopReason === "error" || Boolean(msg.errorMessage?.trim());
-  const errorKind =
-    errorContext && msg.errorMessage ? deriveErrorKind(msg.errorMessage) : undefined;
+  // Prefer errorMessage for classification; fall back to extracted content text
+  // for legacy/history entries where the provider error lives only in content.
+  const errorSource = msg.errorMessage?.trim() || (errorContext ? extracted : undefined);
+  const errorKind = errorSource ? deriveErrorKind(errorSource) : undefined;
   return sanitizeUserFacingText(extracted, { errorContext, errorKind });
 }
 

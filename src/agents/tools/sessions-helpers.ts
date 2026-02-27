@@ -169,7 +169,14 @@ export function extractAssistantText(message: unknown): string | undefined {
   if (!joined) {
     return undefined;
   }
-  const errorKind =
-    errorContext && typeof errorMessage === "string" ? deriveErrorKind(errorMessage) : undefined;
+  // Prefer errorMessage for classification; fall back to joined content text
+  // for legacy/history entries where the provider error lives only in content.
+  const errorSource =
+    typeof errorMessage === "string" && errorMessage.trim()
+      ? errorMessage
+      : errorContext
+        ? joined
+        : undefined;
+  const errorKind = errorSource ? deriveErrorKind(errorSource) : undefined;
   return sanitizeUserFacingText(joined, { errorContext, errorKind });
 }
