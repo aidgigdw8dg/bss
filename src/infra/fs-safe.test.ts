@@ -2,12 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createTrackedTempDirs } from "../test-utils/tracked-temp-dirs.js";
-import {
-  SafeOpenError,
-  openFileWithinRoot,
-  readLocalFileSafely,
-  writeFileWithinRoot,
-} from "./fs-safe.js";
+import { SafeOpenError, openFileWithinRoot, readLocalFileSafely } from "./fs-safe.js";
 
 const tempDirs = createTrackedTempDirs();
 
