@@ -114,9 +114,8 @@ describe("mattermost pairing store account scoping", () => {
   });
 
   it("does not authorize DM sender from another account's pairing-store entry", async () => {
-    const readAllowFromStore = vi.fn(
-      async (_channel: string, _env?: NodeJS.ProcessEnv, accountId?: string) =>
-        accountId === "beta" ? [] : ["attacker"],
+    const readAllowFromStore = vi.fn(async (params?: { accountId?: string }) =>
+      params?.accountId === "beta" ? [] : ["attacker"],
     );
     const upsertPairingRequest = vi.fn(async () => ({ code: "PAIRME99", created: true }));
 
@@ -255,7 +254,10 @@ describe("mattermost pairing store account scoping", () => {
 
     await run;
 
-    expect(readAllowFromStore).toHaveBeenCalledWith("mattermost", undefined, "beta");
+    expect(readAllowFromStore).toHaveBeenCalledWith({
+      channel: "mattermost",
+      accountId: "beta",
+    });
     expect(upsertPairingRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         channel: "mattermost",
