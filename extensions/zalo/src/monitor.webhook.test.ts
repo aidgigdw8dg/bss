@@ -274,7 +274,10 @@ describe("handleZaloWebhookRequest", () => {
       unregister();
     }
 
-    expect(readAllowFromStore).toHaveBeenCalledWith("zalo", undefined, "work");
+    expect(readAllowFromStore).toHaveBeenCalledWith({
+      channel: "zalo",
+      accountId: "work",
+    });
     expect(upsertPairingRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         channel: "zalo",
