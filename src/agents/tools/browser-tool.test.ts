@@ -308,6 +308,17 @@ describe("browser tool url params", () => {
       }),
     );
   });
+
+  it("mentions both url aliases when neither is provided", async () => {
+    const tool = createBrowserTool({ sandboxBridgeUrl: "http://127.0.0.1:9999" });
+
+    await expect(
+      tool.execute?.("call-open-missing-url", {
+        action: "open",
+        target: "sandbox",
+      }),
+    ).rejects.toThrow("url or targetUrl required");
+  });
 });
 
 describe("browser tool snapshot labels", () => {

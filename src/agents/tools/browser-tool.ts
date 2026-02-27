@@ -87,7 +87,10 @@ function readOptionalTargetAndTimeout(params: Record<string, unknown>) {
 function readBrowserUrlParam(params: Record<string, unknown>) {
   const targetUrl = readStringParam(params, "targetUrl");
   const url = readStringParam(params, "url");
-  return targetUrl || url || readStringParam(params, "targetUrl", { required: true });
+  if (targetUrl || url) {
+    return targetUrl || url;
+  }
+  throw new Error("url or targetUrl required");
 }
 
 type BrowserProxyFile = {
