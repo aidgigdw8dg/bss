@@ -159,8 +159,8 @@ const BILLING_ERROR_HEAD_RE =
   /^(?:error[:\s-]+)?billing(?:\s+error)?(?:[:\s-]+|$)|^(?:error[:\s-]+)?(?:credit balance|insufficient credits?|payment required|http\s*402\b)/i;
 const BILLING_ERROR_HARD_402_RE =
   /["']?(?:status|code)["']?\s*[:=]\s*402\b|\bhttp\s*402\b|\berror(?:\s+code)?\s*[:=]?\s*402\b|^\s*402\s+payment/i;
-const HTTP_STATUS_PREFIX_RE = /^(?:http\s*)?(\d{3})\s+(.+)$/i;
-const HTTP_STATUS_CODE_PREFIX_RE = /^(?:http\s*)?(\d{3})(?:\s+([\s\S]+))?$/i;
+const HTTP_STATUS_PREFIX_RE = /^(?:http\s*)?(\d{3}):?\s+(.+)$/i;
+const HTTP_STATUS_CODE_PREFIX_RE = /^(?:http\s*)?(\d{3})(?::?\s+([\s\S]+))?$/i;
 const HTML_ERROR_PREFIX_RE = /^\s*(?:<!doctype\s+html\b|<html\b)/i;
 const CLOUDFLARE_HTML_ERROR_CODES = new Set([521, 522, 523, 524, 525, 526, 530]);
 const TRANSIENT_HTTP_ERROR_CODES = new Set([500, 502, 503, 504, 521, 522, 523, 524, 529]);
@@ -219,11 +219,20 @@ export function isTransientHttpError(raw: string): boolean {
   if (!trimmed) {
     return false;
   }
-  const status = extractLeadingHttpStatus(trimmed);
-  if (!status) {
-    return false;
+  // Try the raw string first, then strip common error prefixes
+  // (e.g. "Error: 503 Service Unavailable", "API Error: 502 Bad Gateway").
+  const candidates = [trimmed];
+  const stripped = trimmed.replace(ERROR_PAYLOAD_PREFIX_RE, "").trim();
+  if (stripped !== trimmed) {
+    candidates.push(stripped);
   }
-  return TRANSIENT_HTTP_ERROR_CODES.has(status.code);
+  for (const candidate of candidates) {
+    const status = extractLeadingHttpStatus(candidate);
+    if (status && TRANSIENT_HTTP_ERROR_CODES.has(status.code)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function stripFinalTagsFromText(text: string): string {
