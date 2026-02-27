@@ -121,6 +121,6 @@ export const pt_BR: TranslationMap = {
     zhTW: "繁體中文 (Chinês Tradicional)",
     ptBR: "Português (Português Brasileiro)",
     de: "Deutsch (Alemão)",
-    fr: "French",
+    fr: "Français (Francês)",
   },
 };
