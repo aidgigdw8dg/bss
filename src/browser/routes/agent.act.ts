@@ -2,8 +2,6 @@ import fs from "node:fs/promises";
 import type { BrowserFormField } from "../client-actions-core.js";
 import { normalizeBrowserFormField } from "../form-fields.js";
 import type { BrowserRouteContext } from "../server-context.js";
-import { registerBrowserAgentActDownloadRoutes } from "./agent.act.download.js";
-import { registerBrowserAgentActHookRoutes } from "./agent.act.hooks.js";
 import {
   type ActKind,
   isActKind,
