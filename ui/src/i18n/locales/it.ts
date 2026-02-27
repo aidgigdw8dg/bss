@@ -120,6 +120,7 @@ export const it: TranslationMap = {
     zhCN: "简体中文 (Cinese semplificato)",
     zhTW: "繁體中文 (Cinese tradizionale)",
     ptBR: "Português (Portoghese brasiliano)",
+    de: "Deutsch (Tedesco)",
     it: "Italiano",
   },
 };
