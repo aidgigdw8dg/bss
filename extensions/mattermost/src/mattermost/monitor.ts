@@ -7,7 +7,6 @@ import type {
 } from "openclaw/plugin-sdk";
 import {
   buildAgentMediaPayload,
-  DM_GROUP_ACCESS_REASON,
   createScopedPairingAccess,
   createReplyPrefixOptions,
   createTypingCallbacks,
@@ -18,8 +17,8 @@ import {
   DEFAULT_GROUP_HISTORY_LIMIT,
   recordPendingHistoryEntryIfEnabled,
   isDangerousNameMatchingEnabled,
-  resolveControlCommandGate,
   readStoreAllowFromForDmPolicy,
+  resolveDmGroupAccessWithCommandGate,
   resolveDmGroupAccessWithLists,
   resolveAllowlistProviderRuntimeGroupPolicy,
   resolveDefaultGroupPolicy,
@@ -436,7 +435,12 @@ export async function monitorMattermostProvider(opts: MonitorMattermostOpts = {}
         readStore: pairing.readStoreForDmPolicy,
       }),
     );
-    const accessDecision = resolveDmGroupAccessWithLists({
+    const allowTextCommands = core.channel.commands.shouldHandleTextCommands({
+      cfg,
+      surface: "mattermost",
+    });
+    const hasControlCommand = core.channel.text.hasControlCommand(rawText, cfg);
+    const accessDecision = resolveDmGroupAccessWithCommandGate({
       isGroup: kind !== "direct",
       dmPolicy,
       groupPolicy,
@@ -450,49 +454,18 @@ export async function monitorMattermostProvider(opts: MonitorMattermostOpts = {}
           allowFrom,
           allowNameMatching,
         }),
+      command: {
+        useAccessGroups: cfg.commands?.useAccessGroups !== false,
+        allowTextCommands,
+        hasControlCommand,
+      },
     });
-    const { effectiveAllowFrom, effectiveGroupAllowFrom } = resolveMattermostEffectiveAllowlists({
-      configAllowFrom,
-      configGroupAllowFrom,
-      storeAllowFrom,
-    });
-    const allowTextCommands = core.channel.commands.shouldHandleTextCommands({
-      cfg,
-      surface: "mattermost",
-    });
-    const hasControlCommand = core.channel.text.hasControlCommand(rawText, cfg);
+    const { effectiveAllowFrom, effectiveGroupAllowFrom, commandAuthorized } = accessDecision;
     const isControlCommand = allowTextCommands && hasControlCommand;
-    const useAccessGroups = cfg.commands?.useAccessGroups !== false;
-    const commandDmAllowFrom = kind === "direct" ? effectiveAllowFrom : configAllowFrom;
-    const senderAllowedForCommands = isMattermostSenderAllowed({
-      senderId,
-      senderName,
-      allowFrom: commandDmAllowFrom,
-      allowNameMatching,
-    });
-    const groupAllowedForCommands = isMattermostSenderAllowed({
-      senderId,
-      senderName,
-      allowFrom: effectiveGroupAllowFrom,
-      allowNameMatching,
-    });
-    const commandGate = resolveControlCommandGate({
-      useAccessGroups,
-      authorizers: [
-        { configured: commandDmAllowFrom.length > 0, allowed: senderAllowedForCommands },
-        {
-          configured: effectiveGroupAllowFrom.length > 0,
-          allowed: groupAllowedForCommands,
-        },
-      ],
-      allowTextCommands,
-      hasControlCommand,
-    });
-    const commandAuthorized = commandGate.commandAuthorized;
 
     if (accessDecision.decision !== "allow") {
       if (kind === "direct") {
-        if (accessDecision.reasonCode === DM_GROUP_ACCESS_REASON.DM_POLICY_DISABLED) {
+        if (accessDecision.reason === "dmPolicy=disabled") {
           logVerboseMessage(`mattermost: drop dm (dmPolicy=disabled sender=${senderId})`);
           return;
         }
@@ -523,15 +496,15 @@ export async function monitorMattermostProvider(opts: MonitorMattermostOpts = {}
         logVerboseMessage(`mattermost: drop dm sender=${senderId} (dmPolicy=${dmPolicy})`);
         return;
       }
-      if (accessDecision.reasonCode === DM_GROUP_ACCESS_REASON.GROUP_POLICY_DISABLED) {
+      if (accessDecision.reason === "groupPolicy=disabled") {
         logVerboseMessage("mattermost: drop group message (groupPolicy=disabled)");
         return;
       }
-      if (accessDecision.reasonCode === DM_GROUP_ACCESS_REASON.GROUP_POLICY_EMPTY_ALLOWLIST) {
+      if (accessDecision.reason === "groupPolicy=allowlist (empty allowlist)") {
         logVerboseMessage("mattermost: drop group message (no group allowlist)");
         return;
       }
-      if (accessDecision.reasonCode === DM_GROUP_ACCESS_REASON.GROUP_POLICY_NOT_ALLOWLISTED) {
+      if (accessDecision.reason === "groupPolicy=allowlist (not allowlisted)") {
         logVerboseMessage(`mattermost: drop group sender=${senderId} (not in groupAllowFrom)`);
         return;
       }
@@ -541,7 +514,7 @@ export async function monitorMattermostProvider(opts: MonitorMattermostOpts = {}
       return;
     }
 
-    if (kind !== "direct" && commandGate.shouldBlock) {
+    if (kind !== "direct" && accessDecision.shouldBlockControlCommand) {
       logInboundDrop({
         log: logVerboseMessage,
         channel: "mattermost",
