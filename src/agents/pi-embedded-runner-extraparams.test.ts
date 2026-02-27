@@ -161,6 +161,67 @@ describe("applyExtraParamsToAgent", () => {
     };
   }
 
+  const ZERO_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 } as const;
+
+  function buildResponsesModel(params: {
+    provider: Model<"openai-responses">["provider"];
+    id: string;
+    baseUrl?: string;
+    compat?: Model<"openai-responses">["compat"];
+  }): Model<"openai-responses"> {
+    return {
+      name: params.id,
+      api: "openai-responses",
+      provider: params.provider,
+      id: params.id,
+      baseUrl: params.baseUrl ?? "https://api.openai.com/v1",
+      reasoning: false,
+      input: ["text"],
+      cost: { ...ZERO_COST },
+      contextWindow: 128_000,
+      maxTokens: 4096,
+      ...(params.compat ? { compat: params.compat } : {}),
+    };
+  }
+
+  function buildCodexResponsesModel(params: {
+    provider: Model<"openai-codex-responses">["provider"];
+    id: string;
+    baseUrl?: string;
+  }): Model<"openai-codex-responses"> {
+    return {
+      name: params.id,
+      api: "openai-codex-responses",
+      provider: params.provider,
+      id: params.id,
+      baseUrl: params.baseUrl ?? "https://chatgpt.com/backend-api/codex/responses",
+      reasoning: false,
+      input: ["text"],
+      cost: { ...ZERO_COST },
+      contextWindow: 128_000,
+      maxTokens: 4096,
+    };
+  }
+
+  function buildCompletionsModel(params: {
+    provider: Model<"openai-completions">["provider"];
+    id: string;
+    baseUrl?: string;
+  }): Model<"openai-completions"> {
+    return {
+      name: params.id,
+      api: "openai-completions",
+      provider: params.provider,
+      id: params.id,
+      baseUrl: params.baseUrl ?? "https://api.openai.com/v1",
+      reasoning: false,
+      input: ["text"],
+      cost: { ...ZERO_COST },
+      contextWindow: 128_000,
+      maxTokens: 4096,
+    };
+  }
+
   function runStoreMutationCase(params: {
     applyProvider: string;
     applyModelId: string;
@@ -495,11 +556,10 @@ describe("applyExtraParamsToAgent", () => {
 
     applyExtraParamsToAgent(agent, undefined, "amazon-bedrock", "amazon.nova-micro-v1");
 
-    const model = {
-      api: "openai-completions",
+    const model = buildCompletionsModel({
       provider: "amazon-bedrock",
       id: "amazon.nova-micro-v1",
-    } as Model<"openai-completions">;
+    });
     const context: Context = { messages: [] };
 
     void agent.streamFn?.(model, context, {});
@@ -513,11 +573,10 @@ describe("applyExtraParamsToAgent", () => {
 
     applyExtraParamsToAgent(agent, undefined, "amazon-bedrock", "us.anthropic.claude-sonnet-4-5");
 
-    const model = {
-      api: "openai-completions",
+    const model = buildCompletionsModel({
       provider: "amazon-bedrock",
       id: "us.anthropic.claude-sonnet-4-5",
-    } as Model<"openai-completions">;
+    });
     const context: Context = { messages: [] };
 
     void agent.streamFn?.(model, context, {});
@@ -663,12 +722,11 @@ describe("applyExtraParamsToAgent", () => {
     const payload = runStoreMutationCase({
       applyProvider: "openai",
       applyModelId: "gpt-5",
-      model: {
-        api: "openai-responses",
+      model: buildResponsesModel({
         provider: "openai",
         id: "gpt-5",
         baseUrl: "https://api.openai.com/v1",
-      } as Model<"openai-responses">,
+      }),
     });
     expect(payload.store).toBe(true);
   });
@@ -677,12 +735,11 @@ describe("applyExtraParamsToAgent", () => {
     const payload = runStoreMutationCase({
       applyProvider: "openai",
       applyModelId: "gpt-5",
-      model: {
-        api: "openai-responses",
+      model: buildResponsesModel({
         provider: "openai",
         id: "gpt-5",
         baseUrl: "https://proxy.example.com/v1",
-      } as Model<"openai-responses">,
+      }),
     });
     expect(payload.store).toBe(false);
   });
@@ -694,12 +751,11 @@ describe("applyExtraParamsToAgent", () => {
         runStoreMutationCase({
           applyProvider: "openai-codex",
           applyModelId: "codex-mini-latest",
-          model: {
-            api: "openai-codex-responses",
+          model: buildCodexResponsesModel({
             provider: "openai-codex",
             id: "codex-mini-latest",
             baseUrl: "https://chatgpt.com/backend-api/codex/responses",
-          } as Model<"openai-codex-responses">,
+          }),
         }),
     },
     {
@@ -708,12 +764,11 @@ describe("applyExtraParamsToAgent", () => {
         runStoreMutationCase({
           applyProvider: "openai-codex",
           applyModelId: "codex-mini-latest",
-          model: {
-            api: "openai-codex-responses",
+          model: buildCodexResponsesModel({
             provider: "openai-codex",
             id: "codex-mini-latest",
             baseUrl: "https://chatgpt.com/backend-api/codex/responses",
-          } as Model<"openai-codex-responses">,
+          }),
           options: {},
         }),
     },
