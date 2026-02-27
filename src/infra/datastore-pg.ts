@@ -1,5 +1,4 @@
 import crypto from "node:crypto";
-import path from "node:path";
 import type { Pool, PoolClient } from "pg";
 import type { Datastore } from "./datastore.js";
 import { applyStateDbMigrations } from "./state-db-migrations.js";
@@ -62,7 +61,7 @@ function normalizeKey(key: string): string {
   if (
     home &&
     key.startsWith(home) &&
-    (key.length === home.length || key[home.length] === path.sep)
+    (key.length === home.length || key[home.length] === "/" || key[home.length] === "\\")
   ) {
     return key.slice(home.length);
   }
