@@ -119,6 +119,6 @@ export const en: TranslationMap = {
     zhTW: "繁體中文 (Traditional Chinese)",
     ptBR: "Português (Brazilian Portuguese)",
     de: "Deutsch (German)",
-    ko: "Korean",
+    ko: "한국어 (Korean)",
   },
 };
