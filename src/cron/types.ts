@@ -18,12 +18,20 @@ export type CronMessageChannel = ChannelId | "last";
 
 export type CronDeliveryMode = "none" | "announce" | "webhook";
 
+export type CronFailureDestination = {
+  channel?: CronMessageChannel;
+  to?: string;
+  accountId?: string;
+  mode?: "announce" | "webhook";
+};
+
 export type CronDelivery = {
   mode: CronDeliveryMode;
   channel?: CronMessageChannel;
   to?: string;
   accountId?: string;
   bestEffort?: boolean;
+  failureDestination?: CronFailureDestination;
 };
 
 export type CronDeliveryPatch = Partial<CronDelivery>;
