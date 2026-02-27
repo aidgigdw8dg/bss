@@ -108,7 +108,11 @@ export async function ensureOpenClawModelsJson(
   const cfg = config ?? loadConfig();
   const agentDir = agentDirOverride?.trim() ? agentDirOverride.trim() : resolveOpenClawAgentDir();
 
-  const explicitProviders = cfg.models?.providers ?? {};
+  // Filter out explicitly disabled providers (enabled: false) before resolution.
+  const rawProviders = cfg.models?.providers ?? {};
+  const explicitProviders = Object.fromEntries(
+    Object.entries(rawProviders).filter(([, p]) => p.enabled !== false),
+  );
   const implicitProviders = await resolveImplicitProviders({ agentDir, explicitProviders });
   const providers: Record<string, ProviderConfig> = mergeProviders({
     implicit: implicitProviders,
