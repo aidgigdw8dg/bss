@@ -565,8 +565,11 @@ export async function runAgentTurnWithFallback(params: {
       }
 
       defaultRuntime.error(`Embedded agent failed before reply: ${message}`);
+      // Don't pass errorKind for transient HTTP errors — let them hit the
+      // raw-error formatting path so the actual HTTP status code is preserved
+      // for operator diagnostics (e.g. "HTTP 500: Internal Server Error").
       const safeMessage = isTransientHttp
-        ? sanitizeUserFacingText(message, { errorContext: true, errorKind: "timeout" })
+        ? sanitizeUserFacingText(message, { errorContext: true })
         : message;
       const trimmedMessage = safeMessage.replace(/\.\s*$/, "");
       const fallbackText = isContextOverflow
