@@ -406,6 +406,15 @@ importers:
 
   extensions/signal: {}
 
+  extensions/simplex:
+    dependencies:
+      ws:
+        specifier: ^8.19.0
+        version: 8.19.0
+      zod:
+        specifier: ^4.3.6
+        version: 4.3.6
+
   extensions/slack: {}
 
   extensions/synology-chat:
