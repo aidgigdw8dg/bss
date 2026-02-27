@@ -232,7 +232,7 @@ describe("slack prepareSlackMessage inbound contract", () => {
     );
 
     expect(prepared).toBeNull();
-    expect(readChannelAllowFromStoreMock).toHaveBeenCalledWith("slack", undefined, "default");
+    expect(readChannelAllowFromStoreMock).not.toHaveBeenCalled();
     expect(upsertChannelPairingRequestMock).toHaveBeenCalledWith(
       expect.objectContaining({
         channel: "slack",
@@ -781,6 +781,6 @@ describe("prepareSlackMessage sender prefix", () => {
     const result = await prepareSenderPrefixMessage(ctx, "<@BOT> /new", "1700000000.0003");
 
     expect(result).toBeNull();
-    expect(readChannelAllowFromStoreMock).toHaveBeenCalledWith("slack", undefined, "default");
+    expect(readChannelAllowFromStoreMock).not.toHaveBeenCalled();
   });
 });
