@@ -95,6 +95,7 @@ vi.mock("./common.js", async () => {
 
 import { DEFAULT_AI_SNAPSHOT_MAX_CHARS } from "../../browser/constants.js";
 import { createBrowserTool } from "./browser-tool.js";
+import { BrowserToolSchema } from "./browser-tool.schema.js";
 
 function mockSingleBrowserProxyNode() {
   nodesUtilsMocks.listNodes.mockResolvedValue([
@@ -259,6 +260,53 @@ describe("browser tool snapshot maxChars", () => {
       expect.objectContaining({ profile: "chrome" }),
     );
     expect(gatewayMocks.callGatewayTool).not.toHaveBeenCalled();
+  });
+});
+
+describe("browser tool url params", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+    configMocks.loadConfig.mockReturnValue({ browser: {} });
+    nodesUtilsMocks.listNodes.mockResolvedValue([]);
+  });
+
+  it("declares the public url parameter in the schema", () => {
+    expect(BrowserToolSchema.properties.url).toBeDefined();
+  });
+
+  it("accepts url for open", async () => {
+    const tool = createBrowserTool({ sandboxBridgeUrl: "http://127.0.0.1:9999" });
+
+    await tool.execute?.("call-open", {
+      action: "open",
+      url: "https://example.com",
+      target: "sandbox",
+    });
+
+    expect(browserClientMocks.browserOpenTab).toHaveBeenCalledWith(
+      "http://127.0.0.1:9999",
+      "https://example.com",
+      { profile: undefined },
+    );
+  });
+
+  it("accepts url for navigate", async () => {
+    const tool = createBrowserTool({ sandboxBridgeUrl: "http://127.0.0.1:9999" });
+
+    await tool.execute?.("call-navigate", {
+      action: "navigate",
+      url: "https://example.com",
+      target: "sandbox",
+    });
+
+    expect(browserActionsMocks.browserNavigate).toHaveBeenCalledWith(
+      "http://127.0.0.1:9999",
+      expect.objectContaining({
+        url: "https://example.com",
+        targetId: undefined,
+        profile: undefined,
+      }),
+    );
   });
 });
 
