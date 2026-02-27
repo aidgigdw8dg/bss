@@ -128,6 +128,8 @@ export async function runReplyAgent(params: {
   sessionCtx: TemplateContext;
   shouldInjectGroupIntro: boolean;
   typingMode: TypingMode;
+  /** Whether to run the post-compaction read audit (default: true). */
+  compactionAuditReads?: boolean;
 }): Promise<ReplyPayload | ReplyPayload[] | undefined> {
   const {
     commandBody,
@@ -154,6 +156,7 @@ export async function runReplyAgent(params: {
     sessionCtx,
     shouldInjectGroupIntro,
     typingMode,
+    compactionAuditReads = true,
   } = params;
 
   let activeSessionEntry = sessionEntry;
@@ -722,21 +725,25 @@ export async function runReplyAgent(params: {
     }
 
     // Post-compaction read audit (Layer 3)
+    // Always clear the pending flag to avoid stale map entries; only run the
+    // actual audit when compaction.auditReads is enabled.
     if (sessionKey && pendingPostCompactionAudits.get(sessionKey)) {
-      pendingPostCompactionAudits.delete(sessionKey); // Delete FIRST — one-shot only
-      try {
-        const sessionFile = activeSessionEntry?.sessionFile;
-        if (sessionFile) {
-          const messages = readSessionMessages(sessionFile);
-          const readPaths = extractReadPaths(messages);
-          const workspaceDir = process.cwd();
-          const audit = auditPostCompactionReads(readPaths, workspaceDir);
-          if (!audit.passed) {
-            enqueueSystemEvent(formatAuditWarning(audit.missingPatterns), { sessionKey });
+      pendingPostCompactionAudits.delete(sessionKey);
+      if (compactionAuditReads) {
+        try {
+          const sessionFile = activeSessionEntry?.sessionFile;
+          if (sessionFile) {
+            const messages = readSessionMessages(sessionFile);
+            const readPaths = extractReadPaths(messages);
+            const workspaceDir = process.cwd();
+            const audit = auditPostCompactionReads(readPaths, workspaceDir);
+            if (!audit.passed) {
+              enqueueSystemEvent(formatAuditWarning(audit.missingPatterns), { sessionKey });
+            }
           }
+        } catch {
+          // Silent failure — audit is best-effort
         }
-      } catch {
-        // Silent failure — audit is best-effort
       }
     }
 
