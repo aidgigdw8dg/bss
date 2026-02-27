@@ -120,6 +120,7 @@ export const ja: TranslationMap = {
     zhCN: "简体中文（簡体字中国語）",
     zhTW: "繁體中文（繁体字中国語）",
     ptBR: "Português（ブラジルポルトガル語）",
+    de: "Deutsch (ドイツ語)",
     ja: "日本語",
   },
 };
