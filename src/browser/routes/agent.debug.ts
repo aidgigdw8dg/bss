@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import fs from "node:fs/promises";
 import path from "node:path";
 import type { BrowserRouteContext } from "../server-context.js";
 import {
@@ -126,8 +127,8 @@ export function registerBrowserAgentDebugRoutes(
           requestedPath: out,
           scopeLabel: "trace directory",
           defaultFileName: `browser-trace-${id}.zip`,
-          ensureRootDir: true,
         });
+        const tracePath = tracePathResult.ok ? tracePathResult.path : null;
         if (!tracePath) {
           return;
         }
