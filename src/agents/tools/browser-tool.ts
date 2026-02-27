@@ -84,6 +84,15 @@ function readOptionalTargetAndTimeout(params: Record<string, unknown>) {
   return { targetId, timeoutMs };
 }
 
+function readBrowserUrlParam(params: Record<string, unknown>) {
+  const targetUrl = readStringParam(params, "targetUrl");
+  const url = readStringParam(params, "url");
+  if (targetUrl || url) {
+    return targetUrl || url;
+  }
+  throw new Error("url or targetUrl required");
+}
+
 type BrowserProxyFile = {
   path: string;
   base64: string;
@@ -405,9 +414,7 @@ export function createBrowserTool(opts?: {
             return formatTabsToolResult(tabs);
           }
         case "open": {
-          const targetUrl = readStringParam(params, "targetUrl", {
-            required: true,
-          });
+          const targetUrl = readBrowserUrlParam(params);
           if (proxyRequest) {
             const result = await proxyRequest({
               method: "POST",
@@ -635,9 +642,7 @@ export function createBrowserTool(opts?: {
           });
         }
         case "navigate": {
-          const targetUrl = readStringParam(params, "targetUrl", {
-            required: true,
-          });
+          const targetUrl = readBrowserUrlParam(params);
           const targetId = readStringParam(params, "targetId");
           if (proxyRequest) {
             const result = await proxyRequest({
