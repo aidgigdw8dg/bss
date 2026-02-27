@@ -12,9 +12,8 @@ vi.mock("./send.js", () => ({
 
 describe("zalouser monitor pairing account scoping", () => {
   it("scopes DM pairing-store reads and pairing requests to accountId", async () => {
-    const readAllowFromStore = vi.fn(
-      async (_channel: string, _env?: NodeJS.ProcessEnv, accountId?: string) =>
-        accountId === "beta" ? [] : ["attacker"],
+    const readAllowFromStore = vi.fn(async (params?: { accountId?: string }) =>
+      params?.accountId === "beta" ? [] : ["attacker"],
     );
     const upsertPairingRequest = vi.fn(async () => ({ code: "PAIRME88", created: true }));
 
@@ -86,7 +85,10 @@ describe("zalouser monitor pairing account scoping", () => {
       runtime,
     });
 
-    expect(readAllowFromStore).toHaveBeenCalledWith("zalouser", undefined, "beta");
+    expect(readAllowFromStore).toHaveBeenCalledWith({
+      channel: "zalouser",
+      accountId: "beta",
+    });
     expect(upsertPairingRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         channel: "zalouser",
