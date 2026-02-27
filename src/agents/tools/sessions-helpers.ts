@@ -27,7 +27,7 @@ export {
   shouldVerifyRequesterSpawnedSessionVisibility,
 } from "./sessions-resolution.js";
 import { extractTextFromChatContent } from "../../shared/chat-content.js";
-import { sanitizeUserFacingText } from "../pi-embedded-helpers.js";
+import { deriveErrorKind, sanitizeUserFacingText } from "../pi-embedded-helpers.js";
 import {
   stripDowngradedToolCallText,
   stripMinimaxToolCallXml,
@@ -166,5 +166,17 @@ export function extractAssistantText(message: unknown): string | undefined {
   const errorContext =
     stopReason === "error" || (typeof errorMessage === "string" && Boolean(errorMessage.trim()));
 
-  return joined ? sanitizeUserFacingText(joined, { errorContext }) : undefined;
+  if (!joined) {
+    return undefined;
+  }
+  // Prefer errorMessage for classification; fall back to joined content text
+  // for legacy/history entries where the provider error lives only in content.
+  const errorSource =
+    typeof errorMessage === "string" && errorMessage.trim()
+      ? errorMessage
+      : errorContext
+        ? joined
+        : undefined;
+  const errorKind = errorSource ? deriveErrorKind(errorSource) : undefined;
+  return sanitizeUserFacingText(joined, { errorContext, errorKind });
 }

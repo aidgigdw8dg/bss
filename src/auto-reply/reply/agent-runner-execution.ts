@@ -161,6 +161,7 @@ export async function runAgentTurnWithFallback(params: {
         }
         const sanitized = sanitizeUserFacingText(text, {
           errorContext: Boolean(payload.isError),
+          errorKind: payload.errorKind,
         });
         if (!sanitized.trim()) {
           return { skip: true };
@@ -564,6 +565,9 @@ export async function runAgentTurnWithFallback(params: {
       }
 
       defaultRuntime.error(`Embedded agent failed before reply: ${message}`);
+      // Don't pass errorKind for transient HTTP errors — let them hit the
+      // raw-error formatting path so the actual HTTP status code is preserved
+      // for operator diagnostics (e.g. "HTTP 500: Internal Server Error").
       const safeMessage = isTransientHttp
         ? sanitizeUserFacingText(message, { errorContext: true })
         : message;
