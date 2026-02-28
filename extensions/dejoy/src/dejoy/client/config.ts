@@ -132,7 +132,7 @@ export async function resolveMatrixAuth(params?: {
   try {
     if (!loginResponse.ok) {
       const errorText = await loginResponse.text();
-      throw new Error(`Matrix login failed: ${errorText}`);
+      throw new Error(`DeJoy login failed: ${errorText}`);
     }
 
     const login = (await loginResponse.json()) as {
