@@ -27,13 +27,25 @@ export const DEFAULT_MMR_CONFIG: MMRConfig = {
 
 /**
  * Tokenize text for Jaccard similarity computation.
- * Extracts alphanumeric tokens and normalizes to lowercase.
+ * Extracts alphanumeric tokens, CJK characters, and CJK bigrams.
  */
 export function tokenize(text: string): Set<string> {
-  const tokens = text.toLowerCase().match(/[a-z0-9_]+/g) ?? [];
-  return new Set(tokens);
+  const lower = text.toLowerCase();
+  const ascii = lower.match(/[a-z0-9_]+/g) ?? [];
+  const isCJK = (c: string): boolean => /[\u4e00-\u9fff\u3400-\u4dbf]/.test(c);
+  const chars = Array.from(lower);
+  const cjkChars: string[] = [];
+  const bigrams: string[] = [];
+  for (let i = 0; i < chars.length; i++) {
+    if (isCJK(chars[i])) {
+      cjkChars.push(chars[i]);
+      if (i + 1 < chars.length && isCJK(chars[i + 1])) {
+        bigrams.push(chars[i] + chars[i + 1]);
+      }
+    }
+  }
+  return new Set([...ascii, ...bigrams, ...cjkChars]);
 }
-
 /**
  * Compute Jaccard similarity between two token sets.
  * Returns a value in [0, 1] where 1 means identical sets.
