@@ -59,7 +59,7 @@ export function resolveMatrixStoragePaths(params: {
   const tokenHash = hashAccessToken(params.accessToken);
   const rootDir = path.join(
     stateDir,
-    "matrix",
+    "dejoy",
     "accounts",
     accountKey,
     `${serverKey}__${userKey}`,
