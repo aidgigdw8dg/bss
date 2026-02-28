@@ -656,7 +656,7 @@ export function createMatrixRoomMessageHandler(params: MatrixMonitorHandlerParam
       );
       if (didSendReply) {
         const previewText = bodyText.replace(/\s+/g, " ").slice(0, 160);
-        core.system.enqueueSystemEvent(`Matrix message from ${senderName}: ${previewText}`, {
+        core.system.enqueueSystemEvent(`DeJoy message from ${senderName}: ${previewText}`, {
           sessionKey: route.sessionKey,
           contextKey: `matrix:message:${roomId}:${messageId || "unknown"}`,
         });
