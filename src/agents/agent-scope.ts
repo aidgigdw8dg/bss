@@ -258,12 +258,15 @@ export function resolveAgentWorkspaceDir(cfg: OpenClawConfig, agentId: string) {
   if (configured) {
     return stripNullBytes(resolveUserPath(configured));
   }
+  // agents.defaults.workspace is the fallback for ALL agents that have no explicit workspace
+  // configured — not just the default agent. This lets operators set a single shared workspace
+  // for all unnamed / ephemeral agent sessions (e.g. anonymous subagents).
+  const fallback = cfg.agents?.defaults?.workspace?.trim();
+  if (fallback) {
+    return stripNullBytes(resolveUserPath(fallback));
+  }
   const defaultAgentId = resolveDefaultAgentId(cfg);
   if (id === defaultAgentId) {
-    const fallback = cfg.agents?.defaults?.workspace?.trim();
-    if (fallback) {
-      return stripNullBytes(resolveUserPath(fallback));
-    }
     return stripNullBytes(resolveDefaultAgentWorkspaceDir(process.env));
   }
   const stateDir = resolveStateDir(process.env);
