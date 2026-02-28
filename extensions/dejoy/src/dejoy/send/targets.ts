@@ -143,7 +143,7 @@ export async function resolveMatrixRoomId(client: MatrixClient, raw: string): Pr
   if (target.startsWith("#")) {
     const resolved = await client.resolveRoom(target);
     if (!resolved) {
-      throw new Error(`Matrix alias ${target} could not be resolved`);
+      throw new Error(`DeJoy alias ${target} could not be resolved`);
     }
     return resolved;
   }
