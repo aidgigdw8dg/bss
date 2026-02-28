@@ -60,7 +60,7 @@ async function persistDirectRoom(
 async function resolveDirectRoomId(client: MatrixClient, userId: string): Promise<string> {
   const trimmed = userId.trim();
   if (!trimmed.startsWith("@")) {
-    throw new Error(`Matrix user IDs must be fully qualified (got "${trimmed}")`);
+    throw new Error(`DeJoy user IDs must be fully qualified (got "${trimmed}")`);
   }
 
   const cached = directRoomCache.get(trimmed);
