@@ -66,12 +66,12 @@ function describeUserMatchFailure(matches: ChannelDirectoryEntry[], query: strin
     return normalized === id || normalized === name || normalized === handle;
   });
   if (exact.length === 0) {
-    return "no exact match; use full Matrix ID";
+    return "no exact match; use full DeJoy ID";
   }
   if (exact.length > 1) {
-    return "multiple exact matches; use full Matrix ID";
+    return "multiple exact matches; use full DeJoy ID";
   }
-  return "no exact match; use full Matrix ID";
+  return "no exact match; use full DeJoy ID";
 }
 
 export async function resolveMatrixTargets(params: {
