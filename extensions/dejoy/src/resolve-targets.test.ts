@@ -43,6 +43,6 @@ describe("resolveMatrixTargets (users)", () => {
     });
 
     expect(result?.resolved).toBe(false);
-    expect(result?.note).toMatch(/use full Matrix ID/i);
+    expect(result?.note).toMatch(/use full DeJoy ID/i);
   });
 });
