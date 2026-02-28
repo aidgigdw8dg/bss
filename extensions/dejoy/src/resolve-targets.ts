@@ -127,7 +127,7 @@ export async function resolveMatrixTargets(params: {
         note: matches.length > 1 ? "multiple matches; chose first" : undefined,
       });
     } catch (err) {
-      params.runtime?.error?.(`matrix resolve failed: ${String(err)}`);
+      params.runtime?.error?.(`dejoy resolve failed: ${String(err)}`);
       results.push({ input, resolved: false, note: "lookup failed" });
     }
   }
