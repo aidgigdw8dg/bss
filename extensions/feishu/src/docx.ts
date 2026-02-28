@@ -263,23 +263,31 @@ async function resolveUploadInput(
     return { buffer, fileName: explicitFileName ?? `image.${ext}` };
   }
 
-  // local path (absolute, ~, ./ or ../)
-  // Note: we verify path existence with existsSync to avoid misidentifying
-  // base64 strings as paths. JPEG base64 commonly starts with "/9j/" which
-  // isAbsolute() would wrongly match — existence check resolves the ambiguity.
+  // local path: ~, ./ and ../ are unambiguous (not in base64 alphabet).
+  // Absolute paths (/...) are supported but must exist on disk. If an absolute
+  // path does not exist we throw immediately rather than falling through to
+  // base64 decoding, which would silently upload garbage bytes.
+  // Note: JPEG base64 starts with "/9j/" — pass as data:image/jpeg;base64,...
+  // to avoid ambiguity with absolute paths.
   if (imageInput) {
     const candidate = imageInput.startsWith("~") ? imageInput.replace(/^~/, homedir()) : imageInput;
-    const looksLikePath =
-      imageInput.startsWith("~") ||
-      imageInput.startsWith("./") ||
-      imageInput.startsWith("../") ||
-      (isAbsolute(imageInput) && existsSync(candidate));
-    if (looksLikePath) {
+    const unambiguousPath =
+      imageInput.startsWith("~") || imageInput.startsWith("./") || imageInput.startsWith("../");
+    const absolutePath = isAbsolute(imageInput);
+
+    if (unambiguousPath || (absolutePath && existsSync(candidate))) {
       const buffer = await fs.readFile(candidate);
       if (buffer.length > maxBytes) {
         throw new Error(`Local file exceeds limit: ${buffer.length} bytes > ${maxBytes} bytes`);
       }
       return { buffer, fileName: explicitFileName ?? basename(candidate) };
+    }
+
+    if (absolutePath && !existsSync(candidate)) {
+      throw new Error(
+        `File not found: "${candidate}". ` +
+          `If you intended to pass image binary data, use a data URI instead: data:image/jpeg;base64,...`,
+      );
     }
   }
 
@@ -671,15 +679,30 @@ async function insertDoc(
 
   const parentId = blockInfo.data?.block?.parent_id ?? docToken;
 
-  const childrenRes = await client.docx.documentBlockChildren.get({
-    path: { document_id: docToken, block_id: parentId },
-  });
-  if (childrenRes.code !== 0) throw new Error(childrenRes.msg);
-
+  // Paginate through all children to reliably locate after_block_id.
+  // documentBlockChildren.get returns up to 200 children per page; large
+  // parents require multiple requests.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SDK block type
-  const items: any[] = childrenRes.data?.items ?? [];
+  const items: any[] = [];
+  let pageToken: string | undefined;
+  do {
+    const childrenRes = await client.docx.documentBlockChildren.get({
+      path: { document_id: docToken, block_id: parentId },
+      params: pageToken ? { page_token: pageToken } : {},
+    });
+    if (childrenRes.code !== 0) throw new Error(childrenRes.msg);
+    items.push(...(childrenRes.data?.items ?? []));
+    pageToken = childrenRes.data?.page_token ?? undefined;
+  } while (pageToken);
+
   const blockIndex = items.findIndex((item) => item.block_id === afterBlockId);
-  const insertIndex = blockIndex === -1 ? -1 : blockIndex + 1;
+  if (blockIndex === -1) {
+    throw new Error(
+      `after_block_id "${afterBlockId}" was not found among the children of parent block "${parentId}". ` +
+        `Use list_blocks to verify the block ID.`,
+    );
+  }
+  const insertIndex = blockIndex + 1;
 
   logger?.info?.("feishu_doc: Converting markdown...");
   const { blocks, firstLevelBlockIds } = await convertMarkdown(client, markdown);
