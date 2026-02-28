@@ -5,6 +5,22 @@ import { getChromeExtensionRelayAuthHeaders } from "./extension-relay.js";
 
 export { isLoopbackHost };
 
+// Ensure 127.0.0.1 and localhost are in no_proxy so CDP loopback fetches
+// bypass corporate HTTP proxies. Node's undici does not support CIDR notation
+// (e.g. 127.0.0.0/8), only exact hostnames.
+ensureLoopbackInNoProxy();
+
+function ensureLoopbackInNoProxy() {
+  const key = process.env.NO_PROXY != null ? "NO_PROXY" : "no_proxy";
+  const current = process.env[key] ?? "";
+  const entries = new Set(current.split(",").map((s) => s.trim().toLowerCase()));
+  const needed = ["127.0.0.1", "localhost", "::1", "[::1]"];
+  const missing = needed.filter((h) => !entries.has(h));
+  if (missing.length > 0) {
+    process.env[key] = current ? `${current},${missing.join(",")}` : missing.join(",");
+  }
+}
+
 type CdpResponse = {
   id: number;
   result?: unknown;
