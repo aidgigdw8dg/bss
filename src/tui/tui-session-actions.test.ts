@@ -118,8 +118,8 @@ describe("tui session actions", () => {
       path: "/tmp/sessions.json",
       count: 0,
       defaults: {
-        model: "claude-opus-4-6",
-        modelProvider: "anthropic",
+        model: "gemini-3-pro-preview",
+        modelProvider: "google-gemini-cli",
         contextTokens: 200000,
       },
       sessions: [],
@@ -170,8 +170,8 @@ describe("tui session actions", () => {
     await refreshSessionInfo();
 
     // Should fall back to defaults instead of showing "unknown"
-    expect(state.sessionInfo.model).toBe("claude-opus-4-6");
-    expect(state.sessionInfo.modelProvider).toBe("anthropic");
+    expect(state.sessionInfo.model).toBe("gemini-3-pro-preview");
+    expect(state.sessionInfo.modelProvider).toBe("google-gemini-cli");
     expect(state.sessionInfo.contextTokens).toBe(200000);
     expect(updateFooter).toHaveBeenCalled();
   });
