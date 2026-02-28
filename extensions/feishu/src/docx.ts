@@ -259,11 +259,12 @@ async function resolveUploadInput(
     return { buffer: Buffer.from(data, "base64"), fileName: explicitFileName ?? `image.${ext}` };
   }
 
-  // local path (absolute, ~, ./ or ../) — length check avoids treating base64 as path
-  // Standard base64 alphabet includes '/', so we identify paths by prefix patterns
+  // local path (absolute, ~, ./ or ../)
+  // Standard base64 alphabet includes '/', but valid paths always start with a
+  // recognisable prefix — so prefix-matching alone correctly distinguishes them
+  // from base64 strings regardless of string length.
   if (
     imageInput &&
-    imageInput.length < 1024 &&
     (isAbsolute(imageInput) ||
       imageInput.startsWith("~") ||
       imageInput.startsWith("./") ||
