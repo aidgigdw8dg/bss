@@ -44,7 +44,7 @@ async function fetchMatrixJson<T>(params: {
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       throw new Error(
-        `Matrix API ${params.path} failed (${res.status}): ${text || "unknown error"}`,
+        `DeJoy API ${params.path} failed (${res.status}): ${text || "unknown error"}`,
       );
     }
     return (await res.json()) as T;
