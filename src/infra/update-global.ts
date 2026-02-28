@@ -151,6 +151,7 @@ export function globalInstallFallbackArgs(
     return null;
   }
   return ["npm", "i", "-g", spec, ...NPM_GLOBAL_INSTALL_OMIT_OPTIONAL_FLAGS];
+}
 
 export type DirectoryOwnershipResult = {
   ok: boolean;
