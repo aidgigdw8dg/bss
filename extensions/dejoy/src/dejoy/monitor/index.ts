@@ -61,11 +61,13 @@ export async function monitorMatrixProvider(opts: MonitorMatrixOpts = {}): Promi
 
   const normalizeUserEntry = (raw: string) =>
     raw
+      .replace(/^dejoy:/i, "")
       .replace(/^matrix:/i, "")
       .replace(/^user:/i, "")
       .trim();
   const normalizeRoomEntry = (raw: string) =>
     raw
+      .replace(/^dejoy:/i, "")
       .replace(/^matrix:/i, "")
       .replace(/^(room|channel):/i, "")
       .trim();
