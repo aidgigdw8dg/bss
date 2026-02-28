@@ -6,6 +6,7 @@ import {
 } from "../../auto-reply/chunk.js";
 import type { ReplyPayload } from "../../auto-reply/types.js";
 import { resolveChannelMediaMaxBytes } from "../../channels/plugins/media-limits.js";
+import { normalizeChannelOutboundAdapter } from "../../channels/plugins/outbound/compat.js";
 import { loadChannelOutboundAdapter } from "../../channels/plugins/outbound/load.js";
 import type {
   ChannelOutboundAdapter,
@@ -134,13 +135,21 @@ async function createChannelHandler(params: ChannelHandlerParams): Promise<Chann
 function createPluginHandler(
   params: ChannelHandlerParams & { outbound?: ChannelOutboundAdapter },
 ): ChannelHandler | null {
-  const outbound = params.outbound;
-  if (!outbound?.sendText || !outbound?.sendMedia) {
+  const normalized = normalizeChannelOutboundAdapter({
+    channelId: params.channel,
+    adapter: params.outbound,
+    warnLegacy: (msg) => log.warn(msg),
+  });
+  if (!normalized) {
+    return null;
+  }
+  const outbound = normalized.adapter;
+  const hasSendTextMedia = outbound.sendText && outbound.sendMedia;
+  const hasSendFinal = Boolean(outbound.sendFinal);
+  if (!hasSendTextMedia && !hasSendFinal) {
     return null;
   }
   const baseCtx = createChannelOutboundContextBase(params);
-  const sendText = outbound.sendText;
-  const sendMedia = outbound.sendMedia;
   const chunker = outbound.chunker ?? null;
   const chunkerMode = outbound.chunkerMode;
   const resolveCtx = (overrides?: {
@@ -151,30 +160,68 @@ function createPluginHandler(
     replyToId: overrides?.replyToId ?? baseCtx.replyToId,
     threadId: overrides?.threadId ?? baseCtx.threadId,
   });
+  const sendText = hasSendTextMedia
+    ? (
+        text: string,
+        overrides?: { replyToId?: string | null; threadId?: string | number | null },
+      ) =>
+        outbound.sendText!({
+          ...resolveCtx(overrides),
+          text,
+        })
+    : (
+        text: string,
+        overrides?: { replyToId?: string | null; threadId?: string | number | null },
+      ) =>
+        outbound.sendFinal({
+          ...resolveCtx(overrides),
+          text,
+          mediaUrl: undefined,
+          payload: { text, mediaUrls: [] },
+        });
+  const sendMedia = hasSendTextMedia
+    ? (
+        caption: string,
+        mediaUrl: string,
+        overrides?: { replyToId?: string | null; threadId?: string | number | null },
+      ) =>
+        outbound.sendMedia!({
+          ...resolveCtx(overrides),
+          text: caption,
+          mediaUrl,
+        })
+    : (
+        caption: string,
+        mediaUrl: string,
+        overrides?: { replyToId?: string | null; threadId?: string | number | null },
+      ) =>
+        outbound.sendFinal({
+          ...resolveCtx(overrides),
+          text: caption,
+          mediaUrl,
+          payload: { text: caption, mediaUrl, mediaUrls: [mediaUrl] },
+        });
+  // Only enable sendPayload for native v2 adapters. Inferred sendFinal (from
+  // v1 sendText/sendMedia) doesn't handle multi-media fan-out or text chunking,
+  // so letting it take the sendPayload fast path would drop attachments and skip
+  // chunking for channelData payloads.
+  const isNativeV2 = normalized.contract === "v2";
   return {
     chunker,
     chunkerMode,
     textChunkLimit: outbound.textChunkLimit,
-    sendPayload: outbound.sendPayload
-      ? async (payload, overrides) =>
-          outbound.sendPayload!({
-            ...resolveCtx(overrides),
-            text: payload.text ?? "",
-            mediaUrl: payload.mediaUrl,
-            payload,
-          })
-      : undefined,
-    sendText: async (text, overrides) =>
-      sendText({
-        ...resolveCtx(overrides),
-        text,
-      }),
-    sendMedia: async (caption, mediaUrl, overrides) =>
-      sendMedia({
-        ...resolveCtx(overrides),
-        text: caption,
-        mediaUrl,
-      }),
+    sendPayload:
+      isNativeV2 && outbound.sendFinal
+        ? async (payload, overrides) =>
+            outbound.sendFinal({
+              ...resolveCtx(overrides),
+              text: payload.text ?? "",
+              mediaUrl: payload.mediaUrl,
+              payload,
+            })
+        : undefined,
+    sendText: async (text, overrides) => sendText(text, overrides),
+    sendMedia: async (caption, mediaUrl, overrides) => sendMedia(caption, mediaUrl, overrides),
   };
 }
 
@@ -221,6 +268,8 @@ type DeliverOutboundPayloadsCoreParams = {
     mediaUrls?: string[];
   };
   silent?: boolean;
+  /** Links outbox queue rows to a durable message turn. */
+  turnId?: string;
 };
 
 type DeliverOutboundPayloadsParams = DeliverOutboundPayloadsCoreParams & {
@@ -247,22 +296,25 @@ export async function deliverOutboundPayloads(
         gifPlayback: params.gifPlayback,
         silent: params.silent,
         mirror: params.mirror,
+        turnId: params.turnId,
       }).catch(() => null); // Best-effort — don't block delivery if queue write fails.
 
   // Wrap onError to detect partial failures under bestEffort mode.
   // When bestEffort is true, per-payload errors are caught and passed to onError
   // without throwing — so the outer try/catch never fires. We track whether any
   // payload failed so we can call failDelivery instead of ackDelivery.
+  // When bestEffort is true but onError is absent, we still wrap so hadPartialFailure is set.
   let hadPartialFailure = false;
-  const wrappedParams = params.onError
-    ? {
-        ...params,
-        onError: (err: unknown, payload: NormalizedOutboundPayload) => {
-          hadPartialFailure = true;
-          params.onError!(err, payload);
-        },
-      }
-    : params;
+  const wrappedParams =
+    params.bestEffort || params.onError
+      ? {
+          ...params,
+          onError: (err: unknown, payload: NormalizedOutboundPayload) => {
+            hadPartialFailure = true;
+            params.onError?.(err, payload);
+          },
+        }
+      : params;
 
   try {
     const results = await deliverOutboundPayloadsCore(wrappedParams);
