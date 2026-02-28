@@ -36,6 +36,40 @@ describe("tokenize", () => {
       expect(tokenize(testCase.input), testCase.name).toEqual(new Set(testCase.expected));
     }
   });
+
+  it("tokenizes CJK text into characters and bigrams", () => {
+    const result = tokenize("你好世界");
+    expect(result).toContain("你");
+    expect(result).toContain("好");
+    expect(result).toContain("世");
+    expect(result).toContain("界");
+    expect(result).toContain("你好");
+    expect(result).toContain("好世");
+    expect(result).toContain("世界");
+    expect(result.size).toBe(7); // 4 chars + 3 bigrams
+  });
+
+  it("handles mixed CJK and ASCII text", () => {
+    const result = tokenize("hello 你好 world");
+    expect(result).toContain("hello");
+    expect(result).toContain("world");
+    expect(result).toContain("你");
+    expect(result).toContain("好");
+    expect(result).toContain("你好");
+  });
+
+  it("returns non-empty set for CJK-only text", () => {
+    const result = tokenize("急診壅塞問題");
+    expect(result.size).toBeGreaterThan(0);
+  });
+
+  it("does not create bigrams across non-adjacent CJK characters", () => {
+    const result = tokenize("你 test 好");
+    expect(result).toContain("你");
+    expect(result).toContain("好");
+    expect(result).toContain("test");
+    expect(result).not.toContain("你好"); // separated by ASCII, not adjacent
+  });
 });
 
 describe("jaccardSimilarity", () => {
