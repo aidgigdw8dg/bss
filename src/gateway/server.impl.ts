@@ -658,18 +658,16 @@ export async function startGatewayServer(
     void cron.start().catch((err) => logCron.error(`failed to start: ${String(err)}`));
   }
 
-  // Recover pending outbound deliveries from previous crash/restart.
+  // Start message lifecycle workers (outbox recovery + pruning).
+  let lifecycleWorkers: import("./server-message-lifecycle.js").LifecycleWorkerHandle | undefined;
   if (!minimalTestGateway) {
     void (async () => {
-      const { recoverPendingDeliveries } = await import("../infra/outbound/delivery-queue.js");
-      const { deliverOutboundPayloads } = await import("../infra/outbound/deliver.js");
-      const logRecovery = log.child("delivery-recovery");
-      await recoverPendingDeliveries({
-        deliver: deliverOutboundPayloads,
-        log: logRecovery,
+      const { startMessageLifecycleWorkers } = await import("./server-message-lifecycle.js");
+      lifecycleWorkers = await startMessageLifecycleWorkers({
         cfg: cfgAtStart,
+        log: log.child("message-lifecycle"),
       });
-    })().catch((err) => log.error(`Delivery recovery failed: ${String(err)}`));
+    })().catch((err) => log.error(`Message lifecycle workers failed: ${String(err)}`));
   }
 
   const execApprovalManager = new ExecApprovalManager();
@@ -928,6 +926,7 @@ export async function startGatewayServer(
       authRateLimiter?.dispose();
       browserAuthRateLimiter.dispose();
       channelHealthMonitor?.stop();
+      await lifecycleWorkers?.stop();
       clearSecretsRuntimeSnapshot();
       await close(opts);
     },
