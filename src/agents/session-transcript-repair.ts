@@ -4,7 +4,7 @@ import { extractToolCallsFromAssistant, extractToolResultId } from "./tool-call-
 const TOOL_CALL_NAME_MAX_CHARS = 64;
 const TOOL_CALL_NAME_RE = /^[A-Za-z0-9_-]+$/;
 
-type ToolCallBlock = {
+type RawToolCallBlock = {
   type?: unknown;
   id?: unknown;
   name?: unknown;
@@ -12,7 +12,14 @@ type ToolCallBlock = {
   arguments?: unknown;
 };
 
-function isToolCallBlock(block: unknown): block is ToolCallBlock {
+type ToolCallBlock = {
+  type: "toolCall";
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+};
+
+function isToolCallBlock(block: unknown): block is RawToolCallBlock {
   if (!block || typeof block !== "object") {
     return false;
   }
@@ -23,7 +30,7 @@ function isToolCallBlock(block: unknown): block is ToolCallBlock {
   );
 }
 
-function hasToolCallInput(block: ToolCallBlock): boolean {
+function hasToolCallInput(block: RawToolCallBlock): boolean {
   const hasInput = "input" in block ? block.input !== undefined && block.input !== null : false;
   const hasArguments =
     "arguments" in block ? block.arguments !== undefined && block.arguments !== null : false;
@@ -34,7 +41,7 @@ function hasNonEmptyStringField(value: unknown): boolean {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-function hasToolCallId(block: ToolCallBlock): boolean {
+function hasToolCallId(block: RawToolCallBlock): boolean {
   return hasNonEmptyStringField(block.id);
 }
 
@@ -55,7 +62,7 @@ function normalizeAllowedToolNames(allowedToolNames?: Iterable<string>): Set<str
   return normalized.size > 0 ? normalized : null;
 }
 
-function hasToolCallName(block: ToolCallBlock, allowedToolNames: Set<string> | null): boolean {
+function hasToolCallName(block: RawToolCallBlock, allowedToolNames: Set<string> | null): boolean {
   if (typeof block.name !== "string") {
     return false;
   }
@@ -70,6 +77,77 @@ function hasToolCallName(block: ToolCallBlock, allowedToolNames: Set<string> | n
     return true;
   }
   return allowedToolNames.has(trimmed.toLowerCase());
+}
+
+function redactSessionsSpawnAttachmentsArgs(value: unknown): unknown {
+  if (!value || typeof value !== "object") {
+    return value;
+  }
+  const rec = value as Record<string, unknown>;
+  const raw = rec.attachments;
+  if (!Array.isArray(raw)) {
+    return value;
+  }
+  const next = raw.map((item) => {
+    if (!item || typeof item !== "object") {
+      return item;
+    }
+    const a = item as Record<string, unknown>;
+    if (!Object.hasOwn(a, "content")) {
+      return item;
+    }
+    const { content: _content, ...rest } = a;
+    return { ...rest, content: "__OPENCLAW_REDACTED__" };
+  });
+  return { ...rec, attachments: next };
+}
+
+function sanitizeToolCallBlock(block: RawToolCallBlock): ToolCallBlock {
+  const name = typeof block.name === "string" ? block.name.trim() : undefined;
+  const argCandidate =
+    block.arguments && typeof block.arguments === "object"
+      ? (block.arguments as Record<string, unknown>)
+      : block.input && typeof block.input === "object"
+        ? (block.input as Record<string, unknown>)
+        : {};
+
+  const normalized: ToolCallBlock = {
+    id: typeof block.id === "string" ? block.id : "unknown",
+    type: typeof block.type === "string" ? (block.type as "toolCall") : "toolCall",
+    name: typeof block.name === "string" && block.name.trim() ? block.name.trim() : "unknown",
+    arguments: argCandidate,
+  };
+
+  if (name !== "sessions_spawn") {
+    return normalized;
+  }
+  // Redact large/sensitive inline attachment content from persisted transcripts.
+  // Apply redaction to both `.arguments` and `.input` properties since block structures can vary
+  const nextArgs = redactSessionsSpawnAttachmentsArgs(block.arguments);
+  const nextInput = redactSessionsSpawnAttachmentsArgs(block.input);
+  if (nextArgs === block.arguments && nextInput === block.input) {
+    return normalized;
+  }
+  const merged =
+    nextArgs && typeof nextArgs === "object"
+      ? (nextArgs as Record<string, unknown>)
+      : nextInput && typeof nextInput === "object"
+        ? (nextInput as Record<string, unknown>)
+        : normalized.arguments;
+
+  // If original block had an input property, make sure we return it sanitized
+  // This is required for Google Cloud Vertex AI which validates the exact original shape
+  if ("input" in block && typeof block.input === "object" && block.input !== null) {
+    const inputObj =
+      nextInput && typeof nextInput === "object"
+        ? nextInput
+        : nextArgs && typeof nextArgs === "object"
+          ? nextArgs
+          : {};
+    return { ...normalized, arguments: merged, input: inputObj } as unknown as ToolCallBlock;
+  }
+
+  return { ...normalized, arguments: merged };
 }
 
 function makeMissingToolResult(params: {
@@ -145,7 +223,7 @@ export function repairToolCallInputs(
 
     const nextContent: typeof msg.content = [];
     let droppedInMessage = 0;
-    let trimmedInMessage = 0;
+    let messageChanged = false;
 
     for (const block of msg.content) {
       if (
@@ -157,20 +235,49 @@ export function repairToolCallInputs(
         droppedToolCalls += 1;
         droppedInMessage += 1;
         changed = true;
+        messageChanged = true;
         continue;
       }
-      // Normalize tool call names by trimming whitespace so that downstream
-      // lookup (toolsByName map) matches correctly even when the model emits
-      // names with leading/trailing spaces (e.g. " read" → "read").
-      if (isToolCallBlock(block) && typeof (block as ToolCallBlock).name === "string") {
-        const rawName = (block as ToolCallBlock).name as string;
-        if (rawName !== rawName.trim()) {
-          const normalized = { ...block, name: rawName.trim() } as typeof block;
-          nextContent.push(normalized);
-          trimmedInMessage += 1;
-          changed = true;
+      if (isToolCallBlock(block)) {
+        if (
+          (block as { type?: unknown }).type === "toolCall" ||
+          (block as { type?: unknown }).type === "toolUse" ||
+          (block as { type?: unknown }).type === "functionCall"
+        ) {
+          // Only sanitize (redact) sessions_spawn blocks; all others are passed through
+          // unchanged to preserve provider-specific shapes (e.g. toolUse.input for Anthropic).
+          const blockName =
+            typeof (block as { name?: unknown }).name === "string"
+              ? (block as { name: string }).name.trim()
+              : undefined;
+          if (blockName === "sessions_spawn") {
+            const sanitized = sanitizeToolCallBlock(block);
+            if (sanitized !== block) {
+              changed = true;
+              messageChanged = true;
+            }
+            nextContent.push(sanitized);
+          } else {
+            if (typeof (block as { name?: unknown }).name === "string") {
+              const rawName = (block as { name: string }).name;
+              const trimmedName = rawName.trim();
+              if (rawName !== trimmedName && trimmedName) {
+                nextContent.push({
+                  ...(block as Record<string, unknown>),
+                  name: trimmedName,
+                } as typeof block);
+                changed = true;
+                messageChanged = true;
+              } else {
+                nextContent.push(block);
+              }
+            } else {
+              nextContent.push(block);
+            }
+          }
           continue;
         }
+        nextContent.push(block);
       }
       nextContent.push(block);
     }
@@ -185,9 +292,7 @@ export function repairToolCallInputs(
       continue;
     }
 
-    // When tool names were trimmed but nothing was dropped,
-    // we still need to emit the message with the normalized content.
-    if (trimmedInMessage > 0) {
+    if (messageChanged) {
       out.push({ ...msg, content: nextContent });
       continue;
     }
