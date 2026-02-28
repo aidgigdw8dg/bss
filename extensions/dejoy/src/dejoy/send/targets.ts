@@ -125,6 +125,9 @@ async function resolveDirectRoomId(client: MatrixClient, userId: string): Promis
 export async function resolveMatrixRoomId(client: MatrixClient, raw: string): Promise<string> {
   const target = normalizeTarget(raw);
   const lowered = target.toLowerCase();
+  if (lowered.startsWith("dejoy:")) {
+    return await resolveMatrixRoomId(client, target.slice("dejoy:".length));
+  }
   if (lowered.startsWith("matrix:")) {
     return await resolveMatrixRoomId(client, target.slice("matrix:".length));
   }
