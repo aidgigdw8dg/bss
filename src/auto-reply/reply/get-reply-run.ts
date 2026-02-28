@@ -18,6 +18,7 @@ import {
 import { logVerbose } from "../../globals.js";
 import { clearCommandLane, getQueueSize } from "../../process/command-queue.js";
 import { normalizeMainKey } from "../../routing/session-key.js";
+import { resolveSessionRelayRoute } from "../../sessions/relay-routing.js";
 import { isReasoningTagProvider } from "../../utils/provider-utils.js";
 import { hasControlCommand } from "../command-detection.js";
 import { buildInboundMediaNote } from "../media-note.js";
@@ -264,6 +265,25 @@ export async function runPreparedReply(
       })
     : "";
   const groupSystemPrompt = sessionCtx.GroupSystemPrompt?.trim() ?? "";
+  const liveSourceChannel =
+    (typeof ctx.OriginatingChannel === "string" ? ctx.OriginatingChannel : undefined) ??
+    ctx.Surface ??
+    ctx.Provider;
+  if (!liveSourceChannel) {
+    logVerbose(
+      `runPreparedReply: relay routing missing live source channel (session=${sessionKey})`,
+    );
+  }
+  const relayRoute = resolveSessionRelayRoute({
+    cfg,
+    entry: sessionEntry,
+    sessionKey,
+    channel: liveSourceChannel,
+    chatType: sessionEntry?.chatType,
+    sourceTo: ctx.OriginatingTo ?? ctx.To,
+    sourceAccountId: ctx.AccountId,
+    sourceThreadId: ctx.MessageThreadId,
+  });
   const inboundMetaPrompt = buildInboundMetaSystemPrompt(
     isNewSession ? sessionCtx : { ...sessionCtx, ThreadStarterBody: undefined },
   );
@@ -465,6 +485,15 @@ export async function runPreparedReply(
     originatingAccountId: ctx.AccountId,
     originatingThreadId: ctx.MessageThreadId,
     originatingChatType: ctx.ChatType,
+    relayMode: relayRoute.mode,
+    relayOutput: relayRoute.output
+      ? {
+          channel: relayRoute.output.channel,
+          to: relayRoute.output.to,
+          accountId: relayRoute.output.accountId,
+          threadId: relayRoute.output.threadId,
+        }
+      : undefined,
     run: {
       agentId,
       agentDir,
