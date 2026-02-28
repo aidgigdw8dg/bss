@@ -107,7 +107,7 @@ export async function resolveMatrixTargets(params: {
           note: best ? undefined : describeUserMatchFailure(matches, trimmed),
         });
       } catch (err) {
-        params.runtime?.error?.(`matrix resolve failed: ${String(err)}`);
+        params.runtime?.error?.(`dejoy resolve failed: ${String(err)}`);
         results.push({ input, resolved: false, note: "lookup failed" });
       }
       continue;
