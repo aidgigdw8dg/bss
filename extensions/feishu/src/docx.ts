@@ -1,4 +1,4 @@
-import { promises as fs } from "node:fs";
+import { existsSync, promises as fs } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute } from "node:path";
 import { basename } from "node:path";
@@ -256,31 +256,39 @@ async function resolveUploadInput(
     const [header, data] = imageInput.split(",");
     const mimeMatch = header.match(/data:([^;]+)/);
     const ext = mimeMatch?.[1]?.split("/")[1] ?? "png";
-    return { buffer: Buffer.from(data, "base64"), fileName: explicitFileName ?? `image.${ext}` };
+    const buffer = Buffer.from(data, "base64");
+    if (buffer.length > maxBytes) {
+      throw new Error(`Image data URI exceeds limit: ${buffer.length} bytes > ${maxBytes} bytes`);
+    }
+    return { buffer, fileName: explicitFileName ?? `image.${ext}` };
   }
 
   // local path (absolute, ~, ./ or ../)
-  // Standard base64 alphabet includes '/', but valid paths always start with a
-  // recognisable prefix — so prefix-matching alone correctly distinguishes them
-  // from base64 strings regardless of string length.
-  if (
-    imageInput &&
-    (isAbsolute(imageInput) ||
+  // Note: we verify path existence with existsSync to avoid misidentifying
+  // base64 strings as paths. JPEG base64 commonly starts with "/9j/" which
+  // isAbsolute() would wrongly match — existence check resolves the ambiguity.
+  if (imageInput) {
+    const candidate = imageInput.startsWith("~") ? imageInput.replace(/^~/, homedir()) : imageInput;
+    const looksLikePath =
       imageInput.startsWith("~") ||
       imageInput.startsWith("./") ||
-      imageInput.startsWith("../"))
-  ) {
-    const resolved = imageInput.startsWith("~") ? imageInput.replace(/^~/, homedir()) : imageInput;
-    const buffer = await fs.readFile(resolved);
-    if (buffer.length > maxBytes) {
-      throw new Error(`Local file exceeds limit: ${buffer.length} bytes > ${maxBytes} bytes`);
+      imageInput.startsWith("../") ||
+      (isAbsolute(imageInput) && existsSync(candidate));
+    if (looksLikePath) {
+      const buffer = await fs.readFile(candidate);
+      if (buffer.length > maxBytes) {
+        throw new Error(`Local file exceeds limit: ${buffer.length} bytes > ${maxBytes} bytes`);
+      }
+      return { buffer, fileName: explicitFileName ?? basename(candidate) };
     }
-    return { buffer, fileName: explicitFileName ?? basename(resolved) };
   }
 
   // plain base64 string (standard base64 alphabet includes '+', '/', '=')
   if (imageInput) {
     const buffer = Buffer.from(imageInput.trim(), "base64");
+    if (buffer.length > maxBytes) {
+      throw new Error(`Base64 image exceeds limit: ${buffer.length} bytes > ${maxBytes} bytes`);
+    }
     return { buffer, fileName: explicitFileName ?? "image.png" };
   }
 
