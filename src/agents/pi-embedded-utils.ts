@@ -1,7 +1,7 @@
 import type { AgentMessage } from "@mariozechner/pi-agent-core";
 import type { AssistantMessage } from "@mariozechner/pi-ai";
-import { extractTextFromChatContent } from "../shared/chat-content.js";
 import { stripReasoningTagsFromText } from "../shared/text/reasoning-tags.js";
+import { stripCallTagsFromText, stripHistoricalContextText } from "./custom-context-to-blocks.js";
 import { sanitizeUserFacingText } from "./pi-embedded-helpers.js";
 import { formatToolDetail, resolveToolDisplay } from "./tool-display.js";
 
@@ -207,16 +207,39 @@ export function stripThinkingTagsFromText(text: string): string {
   return stripReasoningTagsFromText(text, { mode: "strict", trim: "both" });
 }
 
-export function extractAssistantText(msg: AssistantMessage): string {
-  const extracted =
-    extractTextFromChatContent(msg.content, {
-      sanitizeText: (text) =>
-        stripThinkingTagsFromText(
-          stripDowngradedToolCallText(stripMinimaxToolCallXml(text)),
-        ).trim(),
-      joinWith: "\n",
-      normalizeText: (text) => text.trim(),
-    }) ?? "";
+export function extractAssistantText(
+  msg: AssistantMessage,
+  options?: { preserveReasoningTags?: boolean },
+): string {
+  const isTextBlock = (block: unknown): block is { type: "text"; text: string } => {
+    if (!block || typeof block !== "object") {
+      return false;
+    }
+    const rec = block as Record<string, unknown>;
+    return rec.type === "text" && typeof rec.text === "string";
+  };
+
+  const blocks = Array.isArray(msg.content)
+    ? msg.content
+        .filter(isTextBlock)
+        .map((c) => {
+          const cleaned = stripCallTagsFromText(
+            stripHistoricalContextText(
+              stripDowngradedToolCallText(stripMinimaxToolCallXml(c.text)),
+            ),
+          );
+          return options?.preserveReasoningTags
+            ? cleaned.trim()
+            : stripThinkingTagsFromText(cleaned).trim();
+        })
+        .filter(Boolean)
+    : [];
+  const extracted = blocks.join("\n").trim();
+  // When preserving reasoning tags, skip sanitization — it strips <final>
+  // tags that stripBlockTags needs for enforceFinalTag extraction.
+  if (options?.preserveReasoningTags) {
+    return extracted;
+  }
   // Only apply keyword-based error rewrites when the assistant message is actually an error.
   // Otherwise normal prose that *mentions* errors (e.g. "context overflow") can get clobbered.
   const errorContext = msg.stopReason === "error" || Boolean(msg.errorMessage?.trim());

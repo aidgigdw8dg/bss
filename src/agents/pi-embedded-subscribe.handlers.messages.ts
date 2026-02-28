@@ -4,6 +4,10 @@ import { SILENT_REPLY_TOKEN } from "../auto-reply/tokens.js";
 import { emitAgentEvent } from "../infra/agent-events.js";
 import { createInlineCodeState } from "../markdown/code-spans.js";
 import {
+  promoteCallTagsToBlocks,
+  promoteHistoricalContextToBlocks,
+} from "./custom-context-to-blocks.js";
+import {
   isMessagingToolDuplicateNormalized,
   normalizeTextForComparison,
 } from "./pi-embedded-helpers.js";
@@ -261,9 +265,16 @@ export function handleMessageEnd(
   const assistantMessage = msg;
   ctx.noteLastAssistant(assistantMessage);
   ctx.recordAssistantUsage((assistantMessage as { usage?: unknown }).usage);
+  promoteCallTagsToBlocks(assistantMessage);
+  promoteHistoricalContextToBlocks(assistantMessage);
   promoteThinkingTagsToBlocks(assistantMessage);
 
   const rawText = extractAssistantText(assistantMessage);
+  // Preserve <final> tags for stripBlockTags — extractAssistantText strips them,
+  // which breaks enforceFinalTag mode (it needs the tags to extract the reply).
+  const rawTextWithTags = extractAssistantText(assistantMessage, {
+    preserveReasoningTags: true,
+  });
   appendRawStream({
     ts: Date.now(),
     event: "assistant_message_end",
@@ -274,7 +285,7 @@ export function handleMessageEnd(
   });
 
   const text = resolveSilentReplyFallbackText({
-    text: ctx.stripBlockTags(rawText, { thinking: false, final: false }),
+    text: ctx.stripBlockTags(rawTextWithTags, { thinking: false, final: false }),
     messagingToolSentTexts: ctx.state.messagingToolSentTexts,
   });
   const rawThinking =
@@ -288,7 +299,11 @@ export function handleMessageEnd(
   let mediaUrls = parsedText?.mediaUrls;
   let hasMedia = Boolean(mediaUrls && mediaUrls.length > 0);
 
-  if (!cleanedText && !hasMedia) {
+  // When the model omits <final> tags in a short reply (non-enforcement mode),
+  // fall back to the raw text. In enforceFinalTag mode we must NOT fall back —
+  // if the model didn't produce <final> tags the entire output is thinking
+  // content that must be suppressed.
+  if (!cleanedText && !hasMedia && !ctx.params.enforceFinalTag) {
     const rawTrimmed = rawText.trim();
     const rawStrippedFinal = rawTrimmed.replace(/<\s*\/?\s*final\s*>/gi, "").trim();
     const rawCandidate = rawStrippedFinal || rawTrimmed;
@@ -323,7 +338,10 @@ export function handleMessageEnd(
 
   const addedDuringMessage = ctx.state.assistantTexts.length > ctx.state.assistantTextBaseline;
   const chunkerHasBuffered = ctx.blockChunker?.hasBuffered() ?? false;
-  ctx.finalizeAssistantTexts({ text, addedDuringMessage, chunkerHasBuffered });
+  // Use cleanedText (which includes fallback) instead of raw stripBlockTags result
+  // so assistantTexts is populated even when enforceFinalTag mode returns empty.
+  const finalText = cleanedText || text;
+  ctx.finalizeAssistantTexts({ text: finalText, addedDuringMessage, chunkerHasBuffered });
 
   const onBlockReply = ctx.params.onBlockReply;
   const shouldEmitReasoning = Boolean(
@@ -349,15 +367,14 @@ export function handleMessageEnd(
   if (
     (ctx.state.blockReplyBreak === "message_end" ||
       (ctx.blockChunker ? ctx.blockChunker.hasBuffered() : ctx.state.blockBuffer.length > 0)) &&
-    text &&
+    finalText &&
     onBlockReply
   ) {
     if (ctx.blockChunker?.hasBuffered()) {
       ctx.blockChunker.drain({ force: true, emit: ctx.emitBlockChunk });
       ctx.blockChunker.reset();
-    } else if (text !== ctx.state.lastBlockReplyText) {
-      // Check for duplicates before emitting (same logic as emitBlockChunk).
-      const normalizedText = normalizeTextForComparison(text);
+    } else if (finalText !== ctx.state.lastBlockReplyText) {
+      const normalizedText = normalizeTextForComparison(finalText);
       if (
         isMessagingToolDuplicateNormalized(
           normalizedText,
@@ -365,11 +382,11 @@ export function handleMessageEnd(
         )
       ) {
         ctx.log.debug(
-          `Skipping message_end block reply - already sent via messaging tool: ${text.slice(0, 50)}...`,
+          `Skipping message_end block reply - already sent via messaging tool: ${finalText.slice(0, 50)}...`,
         );
       } else {
-        ctx.state.lastBlockReplyText = text;
-        const splitResult = ctx.consumeReplyDirectives(text, { final: true });
+        ctx.state.lastBlockReplyText = finalText;
+        const splitResult = ctx.consumeReplyDirectives(finalText, { final: true });
         if (splitResult) {
           const {
             text: cleanedText,

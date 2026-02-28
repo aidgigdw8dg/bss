@@ -186,6 +186,14 @@ fi
 # 3) Package app (no embedded gateway).
 run_step "package app" bash -lc "cd '${ROOT_DIR}' && SKIP_TSC=${SKIP_TSC:-1} '${ROOT_DIR}/scripts/package-mac-app.sh'"
 
+# 3b) Sync dev build to the installed CLI so the Mac app shim stays current.
+# ~/.openclaw/bin/openclaw is a shim that always invokes ~/.openclaw/lib/...;
+# without this step, gateway management commands (install/restart/status) use stale code.
+INSTALLED_CLI_DIR="${HOME}/.openclaw/lib/node_modules/openclaw"
+if [ -d "${INSTALLED_CLI_DIR}" ] && [ -d "${ROOT_DIR}/dist" ]; then
+  run_step "sync dev build to installed CLI" bash -c "rsync -a --delete '${ROOT_DIR}/dist/' '${INSTALLED_CLI_DIR}/dist/' && cp '${ROOT_DIR}/package.json' '${INSTALLED_CLI_DIR}/package.json'"
+fi
+
 choose_app_bundle() {
   if [[ -n "${APP_BUNDLE}" && -d "${APP_BUNDLE}" ]]; then
     return 0
@@ -214,13 +222,18 @@ if [[ "$NO_SIGN" -ne 1 && "$ATTACH_ONLY" -ne 1 && -f "${LAUNCHAGENT_DISABLE_MARK
   run_step "clear launchagent disable marker" /bin/rm -f "${LAUNCHAGENT_DISABLE_MARKER}"
 fi
 
-# When unsigned, ensure the gateway LaunchAgent targets the repo CLI (before the app launches).
-# This reduces noisy "could not connect" errors during app startup.
-if [ "$NO_SIGN" -eq 1 ] && [ "$ATTACH_ONLY" -ne 1 ]; then
-  run_step "install gateway launch agent (unsigned)" bash -lc "cd '${ROOT_DIR}' && node openclaw.mjs daemon install --force --runtime node"
-  run_step "restart gateway daemon (unsigned)" bash -lc "cd '${ROOT_DIR}' && node openclaw.mjs daemon restart"
+# Install gateway LaunchAgent from the dev repo so the plist points at dist/index.js
+# (not ~/.openclaw/lib/ which lacks workspace extensions).
+# Always install: in attach-only mode the app won't manage the gateway, so the
+# LaunchAgent must be present for launchd to keep it alive.
+run_step "install gateway launch agent (dev)" bash -lc "cd '${ROOT_DIR}' && node openclaw.mjs daemon install --force --runtime node"
+
+# In attach-only mode the app won't start/restart the gateway, so we do it here.
+# For unsigned builds without attach-only, same logic applies.
+if [ "$ATTACH_ONLY" -eq 1 ] || { [ "$NO_SIGN" -eq 1 ] && [ "$ATTACH_ONLY" -ne 1 ]; }; then
+  run_step "restart gateway daemon" bash -lc "cd '${ROOT_DIR}' && node openclaw.mjs daemon restart"
   if [[ "${GATEWAY_WAIT_SECONDS}" -gt 0 ]]; then
-    run_step "wait for gateway (unsigned)" sleep "${GATEWAY_WAIT_SECONDS}"
+    run_step "wait for gateway" sleep "${GATEWAY_WAIT_SECONDS}"
   fi
   GATEWAY_PORT="$(
     node -e '
@@ -236,7 +249,7 @@ if [ "$NO_SIGN" -eq 1 ] && [ "$ATTACH_ONLY" -ne 1 ]; then
       }
     '
   )"
-  run_step "verify gateway port ${GATEWAY_PORT} (unsigned)" bash -lc "lsof -iTCP:${GATEWAY_PORT} -sTCP:LISTEN | head -n 5 || true"
+  run_step "verify gateway port ${GATEWAY_PORT}" bash -lc "lsof -iTCP:${GATEWAY_PORT} -sTCP:LISTEN | head -n 5 || true"
 fi
 
 ATTACH_ONLY_ARGS=()
@@ -264,6 +277,6 @@ else
   fail "App exited immediately. Check ${LOG_PATH} or Console.app (User Reports)."
 fi
 
-if [ "$NO_SIGN" -eq 1 ] && [ "$ATTACH_ONLY" -ne 1 ]; then
-  run_step "show gateway launch agent args (unsigned)" bash -lc "/usr/bin/plutil -p '${HOME}/Library/LaunchAgents/ai.openclaw.gateway.plist' | head -n 40 || true"
+if [ -f "${HOME}/Library/LaunchAgents/ai.openclaw.gateway.plist" ]; then
+  run_step "show gateway launch agent args" bash -lc "/usr/bin/plutil -p '${HOME}/Library/LaunchAgents/ai.openclaw.gateway.plist' | head -n 40 || true"
 fi
