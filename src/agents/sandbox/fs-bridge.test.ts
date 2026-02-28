@@ -181,6 +181,11 @@ describe("sandbox fs bridge shell compatibility", () => {
     await fs.mkdir(workspaceDir, { recursive: true });
     await fs.mkdir(outsideDir, { recursive: true });
     await fs.writeFile(outsideFile, "classified");
+    // File symlinks require SeCreateSymbolicLinkPrivilege on Windows.
+    if (process.platform === "win32") {
+      await fs.rm(stateDir, { recursive: true, force: true });
+      return;
+    }
     await fs.symlink(outsideFile, path.join(workspaceDir, "link.txt"));
 
     const bridge = createSandboxFsBridge({
