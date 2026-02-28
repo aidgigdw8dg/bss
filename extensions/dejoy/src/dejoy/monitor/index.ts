@@ -116,7 +116,7 @@ export async function monitorMatrixProvider(opts: MonitorMatrixOpts = {}): Promi
     summarizeMapping(label, mapping, unresolved, runtime);
     if (unresolved.length > 0) {
       runtime.log?.(
-        `${label} entries must be full Matrix IDs (example: @user:server). Unresolved entries are ignored.`,
+        `${label} entries must be full DeJoy IDs (example: @user:server). Unresolved entries are ignored.`,
       );
     }
     return allowList;
