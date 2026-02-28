@@ -504,4 +504,51 @@ describe("cron cli", () => {
   it("rejects --exact on edit when existing job is not cron", async () => {
     await expectCronEditWithScheduleLookupExit({ kind: "every", everyMs: 60_000 }, ["--exact"]);
   });
+
+  it("uses 30 second timeout on cron run by default", async () => {
+    await runCronCommand(["cron", "run", "job-1"]);
+
+    const runCall = callGatewayFromCli.mock.calls.find((call) => call[0] === "cron.run");
+    expect(runCall).toBeDefined();
+    const opts = runCall?.[1] as { timeout?: string };
+    expect(opts?.timeout).toBe("30000");
+    const params = runCall?.[2] as { id?: string; mode?: string };
+    expect(params?.id).toBe("job-1");
+    expect(params?.mode).toBe("force");
+  });
+
+  it("respects explicit --timeout 30000 on cron run", async () => {
+    await runCronCommand(["cron", "run", "job-1", "--timeout", "30000"]);
+
+    const runCall = callGatewayFromCli.mock.calls.find((call) => call[0] === "cron.run");
+    expect(runCall).toBeDefined();
+    const opts = runCall?.[1] as { timeout?: string };
+    expect(opts?.timeout).toBe("30000");
+  });
+
+  it("respects explicit --timeout 600000 on cron run", async () => {
+    await runCronCommand(["cron", "run", "job-1", "--timeout", "600000"]);
+
+    const runCall = callGatewayFromCli.mock.calls.find((call) => call[0] === "cron.run");
+    expect(runCall).toBeDefined();
+    const opts = runCall?.[1] as { timeout?: string };
+    expect(opts?.timeout).toBe("600000");
+  });
+
+  it("uses --due mode when passed to cron run", async () => {
+    await runCronCommand(["cron", "run", "job-1", "--due"]);
+
+    const runCall = callGatewayFromCli.mock.calls.find((call) => call[0] === "cron.run");
+    const params = runCall?.[2] as { id?: string; mode?: string };
+    expect(params?.mode).toBe("due");
+  });
+
+  it("respects custom timeout when passed to cron run", async () => {
+    await runCronCommand(["cron", "run", "job-1", "--timeout", "120000"]);
+
+    const runCall = callGatewayFromCli.mock.calls.find((call) => call[0] === "cron.run");
+    expect(runCall).toBeDefined();
+    const opts = runCall?.[1] as { timeout?: string };
+    expect(opts?.timeout).toBe("120000");
+  });
 });
